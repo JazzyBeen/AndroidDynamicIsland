@@ -7,12 +7,46 @@ import java.net.URLDecoder
 
 /** Import only a proxy outbound. Never execute a provider's control API, file paths, or routing rules. */
 object TunnelConfig{
+    private val proxyTypes = setOf("vless","vmess","trojan","shadowsocks","hysteria2","tuic","socks","http","anytls")
+
+    class UnusableGateway : IllegalStateException("Сервер не выдал совместимую конфигурацию")
+
+    /** A provider response already represents a chosen gateway. Resolve selectors to one standalone tunnel. */
+    fun importGateway(source: JSONObject, address: String): JSONObject {
+        val outbounds = source.optJSONArray("outbounds") ?: return importProfile(source.toString())
+        val nodes = (0 until outbounds.length()).mapNotNull(outbounds::optJSONObject)
+        val byTag = nodes.filter { it.optString("tag").isNotBlank() }.associateBy { it.optString("tag") }
+        val visited = mutableSetOf<String>()
+        val candidates = linkedSetOf<JSONObject>()
+        fun follow(tag: String) {
+            if (!visited.add(tag)) return
+            val node = byTag[tag] ?: return
+            when (node.optString("type")) {
+                in proxyTypes -> candidates.add(node)
+                "selector", "urltest" -> {
+                    follow(node.optString("default"))
+                    node.optJSONArray("outbounds")?.let { members ->
+                        for (index in 0 until members.length()) follow(members.optString(index))
+                    }
+                }
+            }
+        }
+        follow(source.optJSONObject("route")?.optString("final").orEmpty())
+        follow("proxy")
+        val proxies = nodes.filter { it.optString("type") in proxyTypes }
+        candidates.addAll(proxies.filter { it.optString("server").equals(address, ignoreCase = true) })
+        candidates.addAll(proxies)
+        for (candidate in candidates) {
+            try { return importProfile(candidate.toString()) } catch (_: IllegalArgumentException) { continue }
+        }
+        throw UnusableGateway()
+    }
     fun importProfile(text:String):JSONObject{
         val proxy=if(text.trim().startsWith("vless://"))vless(text.trim())else{
             val source=JSONObject(text)
             if(source.has("configuration"))extract(source.getJSONObject("configuration"))else extract(source)
         }
-        require(proxy.optString("type") in setOf("vless","vmess","trojan","shadowsocks","hysteria2","tuic","socks","http","anytls")){"Неподдерживаемый тип подключения"}
+        require(proxy.optString("type") in proxyTypes){"Неподдерживаемый тип подключения"}
         require(proxy.optString("server").isNotBlank()&&proxy.optInt("server_port") in 1..65535){"В конфигурации нет адреса сервера"}
         require(!proxy.has("detour")&&!proxy.has("tls_fragment")){"Нужна отдельная конфигурация сервера"}
         rejectFileReferences(proxy)

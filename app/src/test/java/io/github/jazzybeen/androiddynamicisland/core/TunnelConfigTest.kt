@@ -1,6 +1,7 @@
 package io.github.jazzybeen.androiddynamicisland.core
 
 import io.github.jazzybeen.androiddynamicisland.vpn.embedded.TunnelConfig
+import io.github.jazzybeen.androiddynamicisland.vpn.embedded.ProviderApi
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -30,4 +31,27 @@ class TunnelConfigTest{
     }
     @Test(expected=IllegalArgumentException::class) fun rejectsOutOfRangePorts(){TunnelConfig.importProfile(JSONObject(server).put("server_port",70000).toString())}
     @Test(expected=IllegalStateException::class) fun refusesAmbiguousServerSelection(){TunnelConfig.importProfile("""{"outbounds":[$server,$server]}""")}
+    @Test fun providerSelectorUsesItsDefaultAndIgnoresLoops(){
+        val a=JSONObject(server).put("tag","a")
+        val b=JSONObject(server).put("tag","b").put("server","second.example")
+        val config=JSONObject("""{"route":{"final":"group"},"outbounds":[
+            $a,$b,{"type":"selector","tag":"group","default":"inner","outbounds":["a"]},
+            {"type":"urltest","tag":"inner","outbounds":["group","b"]}]}""")
+        assertEquals("second.example",TunnelConfig.importGateway(config,"").getJSONObject("proxy").getString("server"))
+    }
+    @Test fun providerSkipsProxyThatDependsOnAnotherOutbound(){
+        val chained=JSONObject(server).put("tag","proxy").put("detour","unknown")
+        val config=JSONObject("""{"outbounds":[$chained,$server]}""")
+        assertFalse(TunnelConfig.importGateway(config,"").getJSONObject("proxy").has("detour"))
+    }
+    @Test(expected=TunnelConfig.UnusableGateway::class) fun directOnlyGatewayIsNeverSavedAsAVpn(){
+        TunnelConfig.importGateway(JSONObject("""{"outbounds":[{"type":"direct","tag":"proxy"}]}"""),"")
+    }
+    @Test fun rateLimitRecognizesHttpAndProviderErrors(){
+        assertTrue(ProviderApi.reportsRateLimit(429,""))
+        assertTrue(ProviderApi.reportsRateLimit(400,"""{"response":{"error":"Rate limited"}}"""))
+        assertTrue(ProviderApi.reportsRateLimit(200,"""{"code":429}"""))
+        assertFalse(ProviderApi.reportsRateLimit(403,"""{"error":"Access key not found"}"""))
+        assertFalse(ProviderApi.reportsRateLimit(200,"""{"configuration":{"name":"rate limited"}}"""))
+    }
 }

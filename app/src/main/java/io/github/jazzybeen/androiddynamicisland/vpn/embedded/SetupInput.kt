@@ -8,6 +8,17 @@ sealed class SetupInput{
     data class Host(val origin:String):SetupInput()
     data class Key(val value:String):SetupInput()
     companion object{
+        private const val UUID_PATTERN="[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+        private val sotaKey=Regex(UUID_PATTERN,RegexOption.IGNORE_CASE)
+        private val labelledKey=Regex("(?:ключ(?: доступа)?|access key|sota(?: vpn)? key)\\s*[:=]\\s*($UUID_PATTERN)(?![a-z0-9-])",RegexOption.IGNORE_CASE)
+        fun fromClipboard(raw:String?,sota:Boolean):SetupInput?{
+            val text=raw?.trim()?.takeIf{it.length in 1..20000}?:return null
+            val direct=classify(text)
+            if(!sota||direct is Config)return direct
+            if(direct is Key&&sotaKey.matches(direct.value))return direct
+            if(text.contains("://")||text.startsWith('{'))return null
+            return labelledKey.findAll(text).singleOrNull()?.let{Key(it.groupValues[1])}
+        }
         private val key=Regex("^[A-Za-z0-9_\\-.:+/=]{8,512}$")
         private val url=Regex("^https://[^\\s/?#]+(/[^\\s]*)?$",RegexOption.IGNORE_CASE)
         fun classify(raw:String?):SetupInput?{

@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SetupInputTest {
+    @Test fun sotaClipboardAcceptsBareOrLabelledKeys(){
+        val token="00000000-0000-4000-8000-000000000001"
+        assertEquals(SetupInput.Key(token),SetupInput.fromClipboard(token,true))
+        assertEquals(SetupInput.Key(token),SetupInput.fromClipboard("Ключ доступа: $token",true))
+        assertNull(SetupInput.fromClipboard("обычное сообщение $token",true))
+        assertNull(SetupInput.fromClipboard("myPassword123",true))
+        assertNull(SetupInput.fromClipboard("https://other.test/$token",true))
+        assertNull(SetupInput.fromClipboard("Access key: $token\nAccess key: $token",true))
+    }
     @Test fun vlessLinkIsAReadyConfig(){assertTrue(SetupInput.classify("  vless://id@host:443?security=tls#x \n") is SetupInput.Config)}
     @Test fun jsonIsAReadyConfig(){assertTrue(SetupInput.classify("{\"outbounds\":[]}") is SetupInput.Config)}
     @Test fun httpsUrlBecomesAnOriginWithoutPath(){assertEquals(SetupInput.Host("https://api.vpn.test"),SetupInput.classify("https://API.vpn.test/api/v1/x?y=1"))}

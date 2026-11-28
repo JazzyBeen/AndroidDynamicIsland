@@ -56,7 +56,7 @@ class MainActivity:ComponentActivity(){
         "setup"->{configuring=true;nextSetup()}
         "enabled"->{if(settings.enabled()){settings.enabled(false);stopService(Intent(this,IslandService::class.java));IslandAccessibilityService.current()?.hideIsland();refresh()}else{configuring=true;nextSetup()}}
         "pickClient"->{if(IslandVpnService.status.connected||IslandVpnService.status.busy)profileBusy()else ClientPicker.show(this){refresh()}}
-        "embeddedSetup"->{if(IslandVpnService.status.connected||IslandVpnService.status.busy)profileBusy()else AutoSetupDialog.show(this){refresh();handle("toggleVpn")}}
+        "embeddedSetup","clipboardSetup"->{if(IslandVpnService.status.connected||IslandVpnService.status.busy)profileBusy()else AutoSetupDialog.show(this,importOnOpen=action=="clipboardSetup"){refresh();handle("toggleVpn")}}
         "autoConnect"->refresh()
         "alwaysOn"->AppDialogs.show(this,"Постоянный VPN","Android сам запустит VPN острова при включении телефона и будет держать его подключённым — даже если остров выключен.\n\nНастройки → VPN → ⚙ рядом с Dynamic Island → «Постоянная VPN». Если острова нет в списке, сначала подключись через него один раз.","Открыть настройки",{open(Intent(Settings.ACTION_VPN_SETTINGS))},"Позже")
         "forgetProfile"->{if(IslandVpnService.status.connected||IslandVpnService.status.busy)profileBusy()else AppDialogs.show(this,"Удалить профиль?","Ключ и конфигурация будут удалены с этого устройства.","Удалить",{VpnProfileStore(this).clear();settings.embeddedVpn(false);settings.vpnPackage("");VpnCoordinator.get(this).clientChanged();refresh()},"Отмена")}
