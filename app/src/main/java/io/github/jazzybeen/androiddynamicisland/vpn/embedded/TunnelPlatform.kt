@@ -40,14 +40,27 @@ class TunnelPlatform(private val service:IslandVpnService):PlatformInterface{
         registered=true;updateNetwork()
     }
     override fun closeDefaultInterfaceMonitor(value:InterfaceUpdateListener){listener=null;if(registered){registered=false;runCatching{connectivity.unregisterNetworkCallback(callback)}}}
-    private fun updateNetwork(){
-        val target=listener?:return
-        val network=connectivity.allNetworks.filter{n->connectivity.getNetworkCapabilities(n)?.let{it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&!it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)}==true}
-            .maxByOrNull{n->val c=connectivity.getNetworkCapabilities(n)!!;(if(c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))10 else 0)+(if(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))2 else 0)}
-        val properties=network?.let{connectivity.getLinkProperties(it)};val name=properties?.interfaceName
-        val index=name?.let{runCatching{JavaInterface.getByName(it)?.index}.getOrNull()}
-        service.setUnderlyingNetworks(network?.let{arrayOf(it)})
-        target.updateDefaultInterface(name.orEmpty(),index?:-1,network?.let{connectivity.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)==false}?:false,false)
+    @Suppress("DEPRECATION")
+    private fun updateNetwork() {
+        val target = listener ?: return
+        // A network can disappear between system calls. Keep the capabilities from the first lookup.
+        val selected = connectivity.allNetworks.asSequence().mapNotNull { network ->
+            val caps = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+            network to caps
+        }.maxByOrNull { (_, caps) ->
+            val validated = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 10 else 0
+            val wifi = if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) 2 else 0
+            validated + wifi
+        }
+        val network = selected?.first
+        val name = network?.let(connectivity::getLinkProperties)?.interfaceName
+        val index = name?.let { runCatching { JavaInterface.getByName(it)?.index }.getOrNull() }
+        val metered = selected?.second?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false
+        if (listener !== target) return
+        service.setUnderlyingNetworks(network?.let { arrayOf(it) })
+        target.updateDefaultInterface(name.orEmpty(), index ?: -1, metered, false)
     }
     override fun getInterfaces():NetworkInterfaceIterator{
         val interfaces=connectivity.allNetworks.mapNotNull{network->

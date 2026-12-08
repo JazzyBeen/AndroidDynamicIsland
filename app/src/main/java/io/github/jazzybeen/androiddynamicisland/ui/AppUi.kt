@@ -212,7 +212,7 @@ private val tabs=listOf("Остров","VPN","События","Настройк�
         ActionRow("Настроить заново",null){action.accept("setup")}
         ActionRow("Информация",null){action.accept("details")}
     }
-    Caption("Версия 0.5.1\nБез снимков экрана и микрофона. Интернет используется только для VPN.")
+    Caption("Версия 0.5.2\nБез снимков экрана и микрофона. Интернет используется только для VPN.")
 }
 
 @Composable fun Label(text:String,size:Int=15,color:Color=White,bold:Boolean=false,modifier:Modifier=Modifier){
