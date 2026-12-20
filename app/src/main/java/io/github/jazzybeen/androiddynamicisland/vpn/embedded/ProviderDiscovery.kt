@@ -38,7 +38,7 @@ object ProviderDiscovery{
 
     /** Confirmed API origin for a supported client. */
     fun knownOrigin(packageName:String?):String? =
-        if(packageName=="org.interhive.sota.connect") "https://sotacdn.com" else null
+        if(packageName=="org.interhive.sota.connect") ProviderApi.SOTA_ORIGIN else null
 
     /** Candidate API origins embedded in an installed app, most frequent first. */
     fun apkCandidates(context:Context,packageName:String):List<String>{

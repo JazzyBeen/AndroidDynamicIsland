@@ -30,7 +30,10 @@ class VpnWatchdog(context:Context):AutoCloseable{
     fun start(){thread.start();handler=Handler(thread.looper);startedAt=SystemClock.elapsedRealtime();handler.post(tick)}
     private fun sample(){
         val settings=IslandSettings(context);val status=IslandVpnService.status;val now=SystemClock.elapsedRealtime()
-        if(!settings.enabled()||!settings.embeddedVpn()){idle.sample(-1,false,now);offline=false;return}
+        if(!settings.enabled() || !settings.embeddedVpn() ||
+            (!status.connected && !settings.expectedConnected() && (!settings.autoConnect() || !settings.vpnWanted()))){
+            idle.sample(-1,false,now);offline=false;idleOffline=false;return
+        }
         val online=VpnAutoConnect.online(context)
         if(online&&idleOffline)VpnAutoConnect.networkReturned()
         if(!status.connected){

@@ -2,6 +2,7 @@ package io.github.jazzybeen.androiddynamicisland.vpn.embedded
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -10,6 +11,7 @@ import java.util.concurrent.TimeUnit
 
 /** Optional adapter for the connection/list + connection/connect provider API. */
 object ProviderApi{
+    internal const val SOTA_ORIGIN = "https://sotacdn.net"
     internal class RateLimit(val seconds:Long):IllegalStateException("Провайдер ограничил частоту запросов. Повтори через $seconds с.")
     private val blockedUntil = ConcurrentHashMap<String, Long>()
 
@@ -31,7 +33,7 @@ object ProviderApi{
      * notification text) narrows it to the matching gateway when it names a city or server.
      */
     fun load(host:String,key:String,deviceId:String,locationId:String?=null,gatewayName:String?=null,countryCode:String?=null,hint:String="",waitForLimit:((Long)->Unit)?=null):JSONObject{
-        val origin = origin(host)
+        val origin = connectionOrigin(host)
         var canWait = waitForLimit != null
         fun fetch(url: String): String {
             try { return request(url, key, deviceId) } catch (limit: RateLimit) {
@@ -76,25 +78,38 @@ object ProviderApi{
         require(base.scheme=="https"&&base.host!=null&&base.rawUserInfo==null&&base.rawQuery==null&&base.rawFragment==null&&base.path.orEmpty() in setOf("","/")){"Укажи HTTPS-адрес API без пути"}
         return "https://${base.rawAuthority}"
     }
+    internal fun connectionOrigin(host: String): String {
+        val base = origin(host)
+        return if (base.equals("https://sotacdn.com", ignoreCase = true)) SOTA_ORIGIN else base
+    }
     fun locations(host:String,key:String,deviceId:String):JSONArray{
         require(key.isNotBlank()&&!key.contains('\n')&&!key.contains('\r')){"Нужен ключ доступа"}
-        return JSONArray(request("${origin(host)}/api/v1/public/connection/list",key,deviceId))
+        return JSONArray(request("${connectionOrigin(host)}/api/v1/public/connection/list",key,deviceId))
     }
     private fun request(url:String,key:String,deviceId:String):String{
         require(key.isNotBlank() && '\n' !in key && '\r' !in key){"Нужен ключ доступа"}
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Profile request cancelled")
         val uri=URI(url)
         val remaining=(blockedUntil[uri.rawAuthority] ?: 0L) - TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
         if(remaining>0)throw RateLimit((remaining+999)/1000)
         val connection=uri.toURL().openConnection() as HttpURLConnection
         try{
-            connection.connectTimeout=15000;connection.readTimeout=20000;connection.instanceFollowRedirects=false
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            connection.instanceFollowRedirects = false
             connection.setRequestProperty("X-Access-Key",key);connection.setRequestProperty("X-Hwid",deviceId)
             connection.setRequestProperty("User-Agent","AndroidDynamicIsland");connection.setRequestProperty("Accept","application/json")
             val code=connection.responseCode
             val stream=if(code==200)connection.inputStream else connection.errorStream
             val body=stream?.use{input->
                 val output=java.io.ByteArrayOutputStream();val chunk=ByteArray(8192)
-                while(true){val count=input.read(chunk);if(count<0)break;require(output.size()+count<=1_048_576){"Ответ API слишком большой"};output.write(chunk,0,count)}
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Profile request cancelled")
+                    val count = input.read(chunk)
+                    if (count < 0) break
+                    require(output.size() + count <= 1_048_576) { "Ответ API слишком большой" }
+                    output.write(chunk, 0, count)
+                }
                 output.toString("UTF-8")
             }.orEmpty()
             if(reportsRateLimit(code,body)){

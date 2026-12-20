@@ -31,11 +31,11 @@ object VpnAutoConnect{
         val settings=IslandSettings(context);val status=IslandVpnService.status
         if(!settings.autoConnect()||!settings.embeddedVpn()||!settings.vpnWanted())return
         if(status.connected||status.busy||!online)return
+        val now=SystemClock.elapsedRealtime()
+        if(!policy.due(now))return
         // VpnService.prepare() would tear down another app's tunnel, so it is never called from here;
         // any VPN network while ours is idle belongs to someone else and is left alone.
         if(otherVpn(context)||!VpnProfileStore(context).exists())return
-        val now=SystemClock.elapsedRealtime()
-        if(!policy.due(now))return
         policy.attempted(now)
         try{IslandVpnService.start(context,automatic=true)}catch(_:RuntimeException){/* Background start refused; the pause above paces the retry. */}
     }

@@ -56,7 +56,7 @@ public final class IslandAccessibilityService extends AccessibilityService {
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);
         if (keyguard != null && keyguard.isKeyguardLocked()) { showIsland("VPN", "Сначала разблокируйте телефон", true, false); return; }
         if(performGlobalAction(GLOBAL_ACTION_BACK))main.postDelayed(power::dismissed,700); // Clear the latch even when the OEM omits a window-hidden event.
-        main.postDelayed(() -> VpnCoordinator.get(this).toggle(), 240);
+        main.postDelayed(() -> VpnCoordinator.get(this).toggle(), 100);
     }
     private static boolean hasPowerSlider(AccessibilityNodeInfo node,int[] count){
         if(++count[0]>40)return false;
@@ -82,7 +82,7 @@ public final class IslandAccessibilityService extends AccessibilityService {
     public void requestClientAction(boolean connecting,boolean openClient) {
         connectingClient=connecting;
         clickedDisconnect = false; disconnectDeadline = SystemClock.elapsedRealtime() + 7000;
-        if(openClient)VpnClientBridge.open(this, false);main.postDelayed(this::tryDisconnect, openClient?450:1500);
+        if(openClient)VpnClientBridge.open(this, false);main.postDelayed(disconnectPoll, openClient?450:1500);
     }
     public void cancelClientAction(){disconnectDeadline=0;clickedDisconnect=false;main.removeCallbacks(disconnectPoll);}
     public boolean clientUiConnected(){AccessibilityNodeInfo root=getRootInActiveWindow();return root!=null&&VpnClientBridge.selectedPackage(this).contentEquals(root.getPackageName()==null?"":root.getPackageName())&&hasExactLabel(root,Set.of("подключено","connected","vpn connected"),new int[]{0});}
@@ -124,7 +124,7 @@ public final class IslandAccessibilityService extends AccessibilityService {
         if (++count[0] > 220) return;
         if (node.isPassword() || node.isEditable()) return;
         String label = (node.getContentDescription() != null ? node.getContentDescription().toString() : node.getText() == null ? "" : node.getText().toString()).trim().toLowerCase(Locale.ROOT);
-        Set<String> labels=connectingClient?Set.of("connect","connect vpn","подключить","подключиться","включить vpn","подключить vpn","включить впн"):Set.of("disconnect","disconnect vpn","отключить","отключиться","отключить vpn","отключить впн");
+        Set<String> labels=connectingClient?Set.of("connect","connect vpn","подключить","подключиться","включить vpn","подключить vpn","включить впн"):Set.of("disconnect","disconnect vpn","отключить","отключиться","отключить vpn","отключить впн","cancel connection","отменить подключение");
         if (labels.contains(label)) {
             AccessibilityNodeInfo button = node;
             for (int i = 0; i < 3 && button != null && !button.isClickable(); i++) button = button.getParent();
@@ -137,8 +137,23 @@ public final class IslandAccessibilityService extends AccessibilityService {
     }
     public void beginIslandNotice() { if(overlay!=null)overlay.beginNotice(); }
     public void showOriginGuide() { if(overlay!=null)overlay.showOriginGuide(); }
-    public void showCompactIsland(String text,boolean connected) { main.post(()->{if(overlay!=null)overlay.showCompact(text,connected);}); }
-    public void showIsland(String title, String text, boolean complete, boolean connected) { main.post(() -> { if (overlay != null) overlay.show(title, text, complete, connected); }); }
+    public void showConnectingStatus() { if (overlay != null) overlay.showConnectingStatus(); }
+    public boolean finishConnectingStatus(String text, boolean connected) {
+        return overlay != null && overlay.finishConnectingStatus(text, connected);
+    }
+    public void showCompactIsland(String text,boolean connected,boolean controls) {
+        if(overlay!=null)overlay.showCompact(text,connected,controls);
+    }
+    public void showIsland(String title, String text, boolean complete, boolean connected) {
+        showIsland(title,text,complete,connected,true);
+    }
+    public void showIsland(String title, String text, boolean complete, boolean connected, boolean controls) {
+        if(Looper.myLooper()!=Looper.getMainLooper()){
+            main.post(() -> showIsland(title,text,complete,connected,controls));
+            return;
+        }
+        if(overlay!=null)overlay.show(title,text,complete,connected,controls);
+    }
     public void hideIsland() { if (overlay != null) overlay.hide(); }
     @Override public void onInterrupt() { hideIsland(); }
     @Override public void onDestroy() { instance = null;io.github.jazzybeen.androiddynamicisland.activities.BannerPolicy.INSTANCE.update(this,false); main.removeCallbacksAndMessages(null); try { unregisterReceiver(screen); } catch (IllegalArgumentException ignored) {} if (overlay != null) overlay.close(); super.onDestroy(); }

@@ -68,7 +68,7 @@ class MainActivity:ComponentActivity(){
         "preview"->{if(IslandAccessibilityService.current()!=null)VpnCoordinator.get(this).preview()else showAccessibilityHelp()}
         "bannerPermission"->open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         "originGuide"->{IslandAccessibilityService.current()?.showOriginGuide()}
-        "eventPreview"->{VpnCoordinator.get(this).notifyCompact("Тестовое оповещение",IslandVpnService.status.connected)}
+        "eventPreview"->{VpnCoordinator.get(this).notifyCompact("Тестовое оповещение",IslandVpnService.status.connected,controls=false)}
         "originPreview"->{if(IslandAccessibilityService.current()!=null){IslandAccessibilityService.current()?.hideIsland();VpnCoordinator.get(this).preview()}else showAccessibilityHelp()}
         "client"->{try{VpnClientBridge.open(this,false)}catch(_:RuntimeException){ClientPicker.show(this){refresh()}}}
         "accessibility"->showAccessibilityHelp()

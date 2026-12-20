@@ -37,6 +37,7 @@ public final class IslandView extends FrameLayout {
     private Rect camera;
     private float top,centerX,seedWidth,seedHeight,faceWidth,faceHeight,compactWidth,compactHeight,compactCenterX,cameraX,cameraY;
     private float screenRadius,faceRadius;
+    private IslandMotion.Geometry layout;
     private Runnable onHidden,onDismissStarted,onGeometryChanged;
     public void setOnNoticeHidden(Runnable callback){onHidden=callback;}
     public void setOnDismissStarted(Runnable callback){onDismissStarted=callback;}
@@ -84,12 +85,12 @@ public final class IslandView extends FrameLayout {
         faceWidth=IslandShape.expandedWidth(getWidth(),top);compactWidth=ActivityLayout.compactWidth(faceWidth,density,activity&&splitActivities);
         faceRadius=IslandShape.radius(screenRadius,0,autoCorners,dp(corners));
         compactCenterX=Math.max(compactWidth/2,Math.min(getWidth()-compactWidth/2,cameraX));
+        layout=new IslandMotion.Geometry(cameraX,cameraY,seedWidth,seedHeight,centerX,faceWidth,faceHeight,top,compactWidth,compactHeight,compactCenterX);
         sizeContentView(expanded.getView(),faceWidth,faceHeight);sizeContentView(compact.getView(),compactWidth,compactHeight);
         sizeContentView(activityExpanded.getView(),faceWidth,faceHeight);sizeContentView(activityCompact.getView(),compactWidth,compactHeight);
         if(onGeometryChanged!=null)onGeometryChanged.run();invalidate();
     }
     private void sizeContentView(View content,float width,float height){LayoutParams p=(LayoutParams)content.getLayoutParams();if(p.width!=(int)width||p.height!=(int)height){p.width=(int)width;p.height=(int)height;content.setLayoutParams(p);}}
-    private IslandMotion.Geometry geometry(){return new IslandMotion.Geometry(cameraX,cameraY,seedWidth,seedHeight,centerX,faceWidth,faceHeight,top,compactWidth,compactHeight,compactCenterX);}
     private void leaveActivity(){if(activity){activity=false;activityCard=null;activityExpanded.pause();configureGeometry();}}
     public void showNotice(String title,String text,boolean complete,boolean connected){
         long now=SystemClock.elapsedRealtime();
@@ -102,15 +103,15 @@ public final class IslandView extends FrameLayout {
     }
     private void planCompact(long now){
         if(activity){compactAt=compactOnly?-1:Math.max(now,appeared+(long)(IslandMotion.OPEN+IslandMotion.SETTLE))+4500;dismissAt=Long.MAX_VALUE;return;}
-        if(compactOnly){compactAt=-1;dismissAt=now+1500;return;}
+        if(compactOnly){compactAt=-1;dismissAt=complete?now+1500:Long.MAX_VALUE;return;}
         compactAt=complete?Math.max(now,appeared+(long)(IslandMotion.OPEN+IslandMotion.SETTLE))+(long)IslandMotion.EXPANDED_HOLD:-1;dismissAt=complete?compactAt+(long)(IslandMotion.MORPH+IslandMotion.COMPACT_HOLD):Long.MAX_VALUE;
     }
-    public void showCompactNotice(String text,boolean connected){
+    public void showCompactNotice(String text, boolean complete, boolean connected){
         leaveActivity();
         long now=SystemClock.elapsedRealtime();guideUntil=0;reboundAt=-1;
         if(running){resumeFrom=frame(now);resumeAt=now;appeared=now-(long)(IslandMotion.OPEN+IslandMotion.SETTLE);pendingStart=false;}else{appeared=now;pendingStart=true;resumeAt=-1;}
-        compactOnly=true;complete=true;running=true;closingAt=-1;touchCompact=true;planCompact(now);
-        expanded.update(text,true,connected);compact.update(text,true,connected,text);
+        compactOnly=true;this.complete=complete;running=true;closingAt=-1;touchCompact=true;planCompact(now);
+        expanded.update(text,complete,connected);compact.update(text,complete,connected,text);
         if(onGeometryChanged!=null)onGeometryChanged.run();setVisibility(VISIBLE);requestApplyInsets();postInvalidateOnAnimation();
     }
     public void hideNotice(){boolean was=running;running=false;guideUntil=0;closingAt=-1;resumeAt=-1;reboundAt=-1;activityExpanded.pause();setVisibility(INVISIBLE);if(was&&onHidden!=null)onHidden.run();}
@@ -121,7 +122,7 @@ public final class IslandView extends FrameLayout {
         if(!isCompact())return;
         if(activity){activityExpanded.update(activityCard);}
         long now=SystemClock.elapsedRealtime();resumeFrom=frame(now);resumeAt=now;appeared=now-(long)(IslandMotion.OPEN+IslandMotion.SETTLE);
-        compactOnly=false;touchCompact=false;reboundAt=now+220;planCompact(now);if(onGeometryChanged!=null)onGeometryChanged.run();postInvalidateOnAnimation();
+        compactOnly=false;touchCompact=false;reboundAt=now+IslandMotion.RESUME;planCompact(now);if(onGeometryChanged!=null)onGeometryChanged.run();postInvalidateOnAnimation();
     }
     public Rect restBounds(){float w=touchCompact?compactWidth:faceWidth,h=touchCompact?compactHeight:faceHeight,cx=touchCompact?compactCenterX:centerX;return new Rect(Math.round(cx-w/2),Math.round(top),Math.round(cx+w/2),Math.round(top+h));}
     public Rect satelliteBounds(){float size=dp(36),left=ActivityLayout.satelliteLeft(getWidth(),compactCenterX,compactWidth,dp(8),size,dp(margin));return new Rect(Math.round(left),Math.round(top),Math.round(left+size),Math.round(top+size));}
@@ -130,6 +131,7 @@ public final class IslandView extends FrameLayout {
         splitActivities=split;configureGeometry();if(activity&&running&&from!=null){resumeFrom=from;resumeAt=now;postInvalidateOnAnimation();}
     }
     public boolean noticeVisible(){return running;}
+    public boolean vpnNoticeVisible(){return running && closingAt < 0 && !activity;}
     public boolean activityActive(){return activity&&running;}
     public void showActivity(ActivityCard card,boolean announce){
         long now=SystemClock.elapsedRealtime();boolean same=activity&&running&&activityCard!=null&&activityCard.getId().equals(card.getId());
@@ -166,9 +168,10 @@ public final class IslandView extends FrameLayout {
         return dx*dx+dy*dy<=1;
     }
     private IslandMotion.Frame frame(long now){
-        if(closingAt>=0&&now>=closingAt)return IslandMotion.closing(now-closingAt,geometry(),closeFrom);
-        IslandMotion.Frame target=compactOnly?IslandMotion.openingCompact(now-appeared,geometry()):compactAt>=0&&now>=compactAt?IslandMotion.compacting(now-compactAt,geometry()):IslandMotion.opening(now-appeared,geometry());
-        IslandMotion.Frame result=resumeAt>=0?IslandMotion.blend(resumeFrom,target,IslandMotion.ease((now-resumeAt)/220.0)):target;
+        if(layout==null)configureGeometry();
+        if(closingAt>=0&&now>=closingAt)return IslandMotion.closing(now-closingAt,layout,closeFrom);
+        IslandMotion.Frame target=compactOnly?IslandMotion.openingCompact(now-appeared,layout):compactAt>=0&&now>=compactAt?IslandMotion.compacting(now-compactAt,layout):IslandMotion.opening(now-appeared,layout);
+        IslandMotion.Frame result=resumeAt>=0&&now-resumeAt<IslandMotion.RESUME?IslandMotion.blend(resumeFrom,target,IslandMotion.ease((now-resumeAt)/(double)IslandMotion.RESUME)):target;
         return reboundAt>=0?IslandMotion.rebound(result,now-reboundAt):result;
     }
     @Override protected void dispatchDraw(Canvas canvas){
@@ -195,7 +198,7 @@ public final class IslandView extends FrameLayout {
             for(int i=4;i>=0;i--){int alpha=i==0?remainder:51;remainder-=alpha;add.setAlpha(alpha);int sample=canvas.saveLayer(blurBounds,add);drawFrame(canvas,samples[i]);canvas.restoreToCount(sample);}canvas.restoreToCount(accumulation);
         }else drawFrame(canvas,current);
         boolean settling=now-appeared<IslandMotion.OPEN+IslandMotion.SETTLE||(compactAt>=0&&now>=compactAt&&now-compactAt<IslandMotion.MORPH+IslandMotion.SETTLE)||(reboundAt>=0&&now<reboundAt+IslandMotion.SETTLE);
-        if(moving||settling||closingAt>=0||(resumeAt>=0&&now-resumeAt<220))postInvalidateOnAnimation();
+        if(moving||settling||closingAt>=0||(resumeAt>=0&&now-resumeAt<IslandMotion.RESUME))postInvalidateOnAnimation();
         else if(complete){long next=compactAt>now?compactAt:dismissAt;if(next!=Long.MAX_VALUE)postInvalidateDelayed(Math.max(1,next-now));}
     }
     private static float distance(IslandMotion.Frame a,IslandMotion.Frame b){return Math.abs(a.width()-b.width())+Math.abs(a.height()-b.height())+Math.abs(a.top()-b.top())+100*(Math.abs(a.alpha()-b.alpha())+Math.abs(a.contentAlpha()-b.contentAlpha())+Math.abs(a.compact()-b.compact()));}

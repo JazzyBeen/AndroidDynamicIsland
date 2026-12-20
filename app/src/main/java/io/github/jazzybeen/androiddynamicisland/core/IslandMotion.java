@@ -2,7 +2,8 @@ package io.github.jazzybeen.androiddynamicisland.core;
 
 /** One capsule travels out of the physical cutout, rests, compacts, and returns to the cutout. */
 public final class IslandMotion {
-    public static final double OPEN=420,SETTLE=180,MORPH=300,EXPANDED_HOLD=1400,COMPACT_HOLD=2000,SQUEEZE=240,RETRACT=180,CLOSE=SQUEEZE+RETRACT;
+    public static final double OPEN=340,SETTLE=155,MORPH=250,EXPANDED_HOLD=1400,COMPACT_HOLD=2000,SQUEEZE=200,RETRACT=150,CLOSE=SQUEEZE+RETRACT;
+    public static final long RESUME=185;
     // Smoothstep reaches 70% of the width contraction at approximately 63.7% of its duration.
     public static final double RETRACT_START=SQUEEZE*.637;
     public record Geometry(float cameraX,float cameraY,float seedWidth,float seedHeight,float centerX,float width,float height,float top,float compactWidth,float compactHeight,float compactCenterX) {}
@@ -11,7 +12,7 @@ public final class IslandMotion {
     public static double settle(double elapsed){double t=elapsed/SETTLE;if(t<=0||t>=1)return 0;return t<.35?ease(t/.35):1-ease((t-.35)/.65);}
     public static Frame opening(double elapsed,Geometry g){
         double p=ease(elapsed/OPEN),pulse=settle(elapsed-OPEN);
-        return new Frame(lerp(g.cameraX(),g.centerX(),p),lerp(g.cameraY()-g.seedHeight()/2,g.top(),p),lerp(g.seedWidth(),g.width(),p)*(float)(1-.018*pulse),lerp(g.seedHeight(),g.height(),p)*(float)(1+.045*pulse),(float)ease(elapsed/70),(float)ease((p-.15)/.7),0);
+        return new Frame(lerp(g.cameraX(),g.centerX(),p),lerp(g.cameraY()-g.seedHeight()/2,g.top(),p),lerp(g.seedWidth(),g.width(),p)*(float)(1-.018*pulse),lerp(g.seedHeight(),g.height(),p)*(float)(1+.045*pulse),(float)ease(elapsed/(OPEN/6)),(float)ease((p-.15)/.7),0);
     }
     public static Frame compacting(double elapsed,Geometry g){
         double p=ease(elapsed/MORPH),pulse=settle(elapsed-MORPH);
@@ -25,7 +26,7 @@ public final class IslandMotion {
         if(from.compact()>.8f){
             double squeeze=ease(elapsed/SQUEEZE),retract=ease((elapsed-RETRACT_START)/RETRACT);
             float almostCutout=g.seedWidth()*1.12f;
-            return new Frame(lerp(from.centerX(),g.cameraX(),squeeze),lerp(from.top(),g.cameraY()-g.seedHeight()/2,retract),lerp(lerp(from.width(),almostCutout,squeeze),g.seedWidth(),retract),lerp(from.height(),g.seedHeight(),retract),from.alpha()*(float)(1-ease((retract-.25)/.75)),from.contentAlpha()*(float)(1-ease(elapsed/180)),from.compact());
+            return new Frame(lerp(from.centerX(),g.cameraX(),squeeze),lerp(from.top(),g.cameraY()-g.seedHeight()/2,retract),lerp(lerp(from.width(),almostCutout,squeeze),g.seedWidth(),retract),lerp(from.height(),g.seedHeight(),retract),from.alpha()*(float)(1-ease((retract-.25)/.75)),from.contentAlpha()*(float)(1-ease(elapsed/(SQUEEZE*.75))),from.compact());
         }
         double p=ease(elapsed/CLOSE);
         return new Frame(lerp(from.centerX(),g.cameraX(),p),lerp(from.top(),g.cameraY()-g.seedHeight()/2,p),lerp(from.width(),g.seedWidth(),p),lerp(from.height(),g.seedHeight(),p),from.alpha()*(float)(1-ease((p-.65)/.35)),from.contentAlpha()*(float)(1-ease(p/.65)),from.compact());

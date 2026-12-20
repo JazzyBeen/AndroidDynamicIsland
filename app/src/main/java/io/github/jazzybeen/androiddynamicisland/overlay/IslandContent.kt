@@ -51,7 +51,21 @@ class IslandContent(context:Context,private val compact:Boolean):LifecycleOwner,
                     Row(Modifier.fillMaxSize().padding(start=7.dp,end=13.dp),verticalAlignment=Alignment.CenterVertically){
                         CountryFlag(code,26);Spacer(Modifier.weight(1f))
                         // Keep the middle clear for the physical camera, including multiword alerts.
-                        Text(info.ifBlank{if(connected&&response>0)"$response мс"else if(connected)"Вкл."else "Выкл."},modifier=Modifier.widthIn(max=76.dp),fontFamily=look.font,color=if(info.isNotBlank()&&!connected)look.negative else if(look.material&&connected&&info.isBlank())look.positive else look.text,fontSize=if(info.isBlank())15.sp else 12.sp,lineHeight=if(info.isBlank())20.sp else 14.sp,maxLines=if(info.isBlank())1 else 2,overflow=TextOverflow.Ellipsis)
+                        val progress = !complete && info.isNotBlank()
+                        Text(
+                            info.ifBlank { if (connected && response > 0) "$response мс" else if (connected) "Вкл." else "Выкл." },
+                            modifier = Modifier.widthIn(max = if (progress) 88.dp else 76.dp),
+                            fontFamily = look.font,
+                            color = when {
+                                complete && info.isNotBlank() && !connected -> look.negative
+                                look.material && connected && info.isBlank() -> look.positive
+                                else -> look.text
+                            },
+                            fontSize = if (progress) 10.5.sp else if (info.isBlank()) 15.sp else 12.sp,
+                            lineHeight = if (info.isBlank()) 20.sp else 14.sp,
+                            maxLines = if (progress || info.isBlank()) 1 else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }else{
                     Row(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){

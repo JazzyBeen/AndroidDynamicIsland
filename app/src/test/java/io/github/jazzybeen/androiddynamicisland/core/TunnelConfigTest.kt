@@ -47,6 +47,11 @@ class TunnelConfigTest{
     @Test(expected=TunnelConfig.UnusableGateway::class) fun directOnlyGatewayIsNeverSavedAsAVpn(){
         TunnelConfig.importGateway(JSONObject("""{"outbounds":[{"type":"direct","tag":"proxy"}]}"""),"")
     }
+    @Test fun oldSotaProfilesUseTheCurrentApiOrigin(){
+        assertEquals("https://sotacdn.net", ProviderApi.connectionOrigin("https://sotacdn.com/"))
+        assertEquals("https://sotacdn.net", ProviderApi.connectionOrigin("sotacdn.net"))
+        assertEquals("https://vpn.example.com", ProviderApi.connectionOrigin("vpn.example.com"))
+    }
     @Test fun rateLimitRecognizesHttpAndProviderErrors(){
         assertTrue(ProviderApi.reportsRateLimit(429,""))
         assertTrue(ProviderApi.reportsRateLimit(400,"""{"response":{"error":"Rate limited"}}"""))

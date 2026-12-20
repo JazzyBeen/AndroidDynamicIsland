@@ -116,13 +116,13 @@ private val tabs=listOf("Остров","VPN","События","Настройк�
                         Group{
                             Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically){
                                 Box(Modifier.size(9.dp).background(if(status.connected)Green else Secondary,CircleShape))
-                                Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Label(if(status.connected)"VPN подключён" else "VPN отключён",17,bold=true);Spacer(Modifier.height(5.dp));Label(status.message,13,Secondary)}
+                                Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Label(if(status.busy)"VPN" else if(status.connected)"VPN подключён" else "VPN отключён",17,bold=true);Spacer(Modifier.height(5.dp));Label(status.message,13,Secondary)}
                                 if(status.busy)CircularProgressIndicator(Modifier.size(20.dp),color=if(look.material)Blue else White,strokeWidth=2.dp)
                             }
                         }
                         PrimaryButton(if(status.busy)"Выполняется…" else if(status.connected)"Отключить VPN" else "Подключить VPN",enabled=!status.busy){action.accept("toggleVpn")}
                         if(!embedded)PrimaryButton("Открыть VPN-приложение",primary=false){action.accept("client")}
-                        Caption(if(embedded)"Профиль хранится зашифрованным на этом устройстве. После первого разрешения VPN включается без открытия окон." else "Внешний клиент может открывать своё окно. Для полностью фонового подключения настрой встроенный VPN.")
+                        Caption(if(embedded)"Красный крестик отключает VPN или отменяет подключение. Касание вне острова только скрывает его. Для обновления профиля выбери «Изменить профиль»." else "Внешний клиент может открывать своё окно. Для полностью фонового подключения настрой встроенный VPN.")
                         if(embedded){
                             Section("АВТОМАТИЧЕСКИ"){
                                 var auto by remember(revision){mutableStateOf(settings.autoConnect())}
@@ -212,7 +212,7 @@ private val tabs=listOf("Остров","VPN","События","Настройк�
         ActionRow("Настроить заново",null){action.accept("setup")}
         ActionRow("Информация",null){action.accept("details")}
     }
-    Caption("Версия 0.5.2\nБез снимков экрана и микрофона. Интернет используется только для VPN.")
+    Caption("Версия 0.5.4\nБез снимков экрана и микрофона. Интернет используется только для VPN.")
 }
 
 @Composable fun Label(text:String,size:Int=15,color:Color=White,bold:Boolean=false,modifier:Modifier=Modifier){

@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.app.KeyguardManager
 import android.os.PowerManager
 import io.github.jazzybeen.androiddynamicisland.data.IslandSettings
+import io.github.jazzybeen.androiddynamicisland.vpn.VpnCoordinator
 import io.github.jazzybeen.androiddynamicisland.activities.*
 
 /** Opaque island in a touch-through accessibility window at the real screen origin. */
@@ -35,6 +36,9 @@ class IslandOverlay(service: AccessibilityService) : AutoCloseable {
     private var attached = true
     private var notice = 0
     private var dismissedByTouch=false
+    private var connectingStatus = false
+    // The animation preview has the same badge but never controls a live tunnel.
+    private var vpnControls = false
     private var vpnMessage="";private var vpnConnected=false;private var vpnComplete=true
     private lateinit var satellite:VpnSatellite
     private var switching=false
@@ -67,7 +71,14 @@ class IslandOverlay(service: AccessibilityService) : AutoCloseable {
                 MotionEvent.ACTION_DOWN->{
                     val bounds=view.restBounds()
                     val x=event.x+bounds.left;val y=event.y+bounds.top
-                    if(!view.containsIsland(x,y)||view.closeButtonContains(x,y))collapseOrDismiss()
+                    if(view.closeButtonContains(x,y)){
+                        val stop = vpnControls
+                        satelliteRequest++
+                        satellite.hide()
+                        collapseOrDismiss()
+                        if(stop) VpnCoordinator.get(service).disconnectFromIsland()
+                    }
+                    else if(!view.containsIsland(x,y))collapseOrDismiss()
                     else if(view.isCompact())view.expandNotice()
                     else if(view.activityActive())view.dispatchActivityTouch(event)
                     true
@@ -76,18 +87,18 @@ class IslandOverlay(service: AccessibilityService) : AutoCloseable {
                 else->{if(view.activityActive())view.dispatchActivityTouch(event);true}
             }
         }
-        view.setOnNoticeHidden{touchGuard.visibility=View.INVISIBLE;if(!switching&&canShow())view.post{resumeActivities()}}
+        view.setOnNoticeHidden{connectingStatus=false;touchGuard.visibility=View.INVISIBLE;if(!switching&&canShow())view.post{resumeActivities()}}
         view.setOnDismissStarted{touchGuard.visibility=View.INVISIBLE}
         view.setOnGeometryChanged{updateTouchBounds()}
         unsubscribeActivities=ActivityHub.listen{card,announce->
             if(!canShow())return@listen
-            if(ActivityHub.notice!=null&&card!=null){satellite.hide();view.splitActivities(false);view.showActivity(card,announce);updateTouchBounds();touchGuard.visibility=View.VISIBLE}
+            if(ActivityHub.notice!=null&&card!=null){connectingStatus=false;satellite.hide();view.splitActivities(false);view.showActivity(card,announce);updateTouchBounds();touchGuard.visibility=View.VISIBLE}
             else if(card!=null){if(view.noticeVisible()&&!view.activityActive())return@listen;view.showActivity(card,announce);updateTouchBounds();touchGuard.visibility=View.VISIBLE}
             else if(view.activityActive())view.clearActivity()
         }
         resumeActivities()
     }
-    private fun collapseOrDismiss(){if(view.activityActive()){if(ActivityHub.notice!=null)ActivityHub.dismiss()else view.compactActivity()}else{dismissedByTouch=true;view.dismissAnimated()}}
+    private fun collapseOrDismiss(){if(view.activityActive()){if(ActivityHub.notice!=null)ActivityHub.dismiss()else view.compactActivity()}else{connectingStatus=false;dismissedByTouch=true;view.dismissAnimated()}}
     private fun canShow()=attached&&IslandSettings(service).enabled()&&service.getSystemService(PowerManager::class.java).isInteractive&&!service.getSystemService(KeyguardManager::class.java).isKeyguardLocked&&view.resources.configuration.orientation!=Configuration.ORIENTATION_LANDSCAPE
     /** While media owns the island, VPN events appear in a separate circle beside it. */
     private fun showSatellite(){
@@ -106,21 +117,43 @@ class IslandOverlay(service: AccessibilityService) : AutoCloseable {
         windows.updateViewLayout(touchGuard,touchParams)
     }
 
-    fun show(title: String, text: String, complete: Boolean, connected: Boolean) {
-        if (!attached || dismissedByTouch || view.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+    fun show(title: String, text: String, complete: Boolean, connected: Boolean, controls: Boolean) {
+        if (!attached || dismissedByTouch || connectingStatus || view.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
         notice++
-        vpnMessage=text;vpnComplete=complete;vpnConnected=connected
+        vpnControls=controls;vpnMessage=text;vpnComplete=complete;vpnConnected=connected
         if(ActivityHub.media.value!=null&&!(view.noticeVisible()&&!view.activityActive())){showSatellite();return}
         view.showNotice(title,text,complete,connected)
         updateTouchBounds();touchGuard.visibility=View.VISIBLE
     }
 
     fun beginNotice(){dismissedByTouch=false}
-    fun showCompact(text:String,connected:Boolean){
+    fun showConnectingStatus() {
+        if (!canShow() || view.vpnNoticeVisible()) return
+        satelliteRequest++
+        satellite.hide()
+        connectingStatus = true
+        vpnControls = true
+        renderCompact("Подключение…", complete = false, connected = false)
+        android.util.Log.d("IslandVpn", "Showing compact connection progress")
+    }
+    fun finishConnectingStatus(text: String, connected: Boolean): Boolean {
+        if (!connectingStatus) return false
+        connectingStatus = false
+        if (!canShow() || !view.vpnNoticeVisible()) return false
+        renderCompact(text, complete = true, connected = connected)
+        return true
+    }
+    private fun renderCompact(text: String, complete: Boolean, connected: Boolean) {
+        view.showCompactNotice(text, complete, connected)
+        updateTouchBounds()
+        touchGuard.visibility = View.VISIBLE
+    }
+    fun showCompact(text:String,connected:Boolean,controls:Boolean){
         if(!attached||view.resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)return
-        vpnMessage=text;vpnConnected=connected;vpnComplete=true
+        connectingStatus=false
+        vpnControls=controls;vpnMessage=text;vpnConnected=connected;vpnComplete=true
         if(ActivityHub.media.value!=null){if(view.noticeVisible()&&!view.activityActive()){view.showNotice("VPN",text,true,connected);updateTouchBounds();touchGuard.visibility=View.VISIBLE}else showSatellite();return}
-        dismissedByTouch=false;view.showCompactNotice(text,connected);updateTouchBounds();touchGuard.visibility=View.VISIBLE
+        dismissedByTouch=false;renderCompact(text,complete=true,connected=connected)
     }
     fun showOriginGuide(){if(attached){dismissedByTouch=false;view.showOriginGuide()}}
     fun resumeActivities(){
